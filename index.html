@@ -1,0 +1,1044 @@
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title>Sector UTMACH y El Cambio · Geovisualizador urbano de Machala</title>
+    <meta name="description" content="Mapa interactivo del sector UTMACH y El Cambio, Machala: uso del suelo, inundación, población, escuelas, salud, áreas verdes y valor del suelo.">
+<meta name="author" content="Fred Manuel Celi Pérez">
+<meta name="theme-color" content="#0A2A66">
+<link rel="icon" href="vista/utmach.png"><link rel="stylesheet" href="vista/letra.css?v=fbae2002"><link rel="stylesheet" href="vista/estilo.css?v=b977faef">
+</head>
+    <body>
+        <div id="map"></div><div id="lienzo" hidden></div>
+        <div id="ui">
+            <header id="barra" class="vidrio">
+                <div class="marca"><img src="vista/utmach.png" alt="Universidad Técnica de Machala"><img src="vista/fic.png" alt="Facultad de Ingeniería Civil"><div><b>UTMACH y El Cambio</b><span>Geovisualizador urbano de Machala</span></div></div>
+                <div id="total" aria-label="El sector en cifras"></div>
+                <div class="acciones"><div id="fondos" class="seg" role="group" aria-label="Fondo del mapa"></div><button id="bBusca" class="red" aria-label="Buscar"></button><button id="bAcerca" class="red" aria-label="Acerca de"></button></div>
+            </header>
+            <div id="busca" class="vidrio" hidden><input id="qBusca" type="search" placeholder="Busca un predio, una calle o un lugar" aria-label="Buscar en el mapa" autocomplete="off"><div id="hallados"></div></div>
+            <aside id="datos" class="vidrio panel" aria-label="Información"></aside>
+            <aside id="capas" class="vidrio panel" aria-label="Capas"></aside>
+            <div id="pie"><section id="ficha" class="vidrio" aria-live="polite" hidden></section><div id="dock"></div></div><div id="credito"></div>
+            <button id="abreDatos" class="vidrio abre"></button><button id="abreCapas" class="vidrio abre"></button>
+            <nav id="movil" class="vidrio" aria-label="Paneles"></nav>
+        </div>
+        <div id="pista" class="vidrio" hidden></div>
+        <dialog id="acerca" class="vidrio"></dialog>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="data/cuenca_1.js"></script>
+        <script src="data/altura_2.js"></script>
+        <script src="data/riesgo_3.js"></script>
+        <script src="data/parcelas_4.js"></script>
+        <script src="data/manzanas_5.js"></script>
+        <script src="data/empoza_6.js"></script>
+        <script src="data/margen_7.js"></script>
+        <script src="data/edificios_8.js"></script>
+        <script src="data/verdes_9.js"></script>
+        <script src="data/curvas_10.js"></script>
+        <script src="data/vias_11.js"></script>
+        <script src="data/canal_12.js"></script>
+        <script src="data/radios_13.js"></script>
+        <script src="data/reportes_14.js"></script>
+        <script src="data/cobertura_15.js"></script>
+        <script src="data/cambio_16.js"></script>
+        <script src="data/limite_17.js"></script>
+        <script src="data/equip_18.js"></script>
+        <script>
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:20, minZoom:12
+        }).fitBounds([[-3.294319399999999,-79.92013132413413],[-3.2791129999999993,-79.89980147586584]]);
+        map.attributionControl.remove();
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_Satelite_0');
+        map.getPane('pane_Satelite_0').style.zIndex = 400;
+        var layer_Satelite_0 = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            pane: 'pane_Satelite_0',
+            opacity: 1.0,
+            attribution: '<a href="https://www.esri.com">Imagen: Esri, Vantor, Earthstar Geographics</a>',
+            minZoom: 12,
+            maxZoom: 20,
+            minNativeZoom: 0,
+            maxNativeZoom: 18
+        });
+        layer_Satelite_0;
+        function pop_cuenca_1(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Modelo de altura</th>\
+                        <td class="visible-with-data" id="modelo">' + (feature.properties['modelo'] !== null ? autolinker.link(String(feature.properties['modelo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_area">' + (feature.properties['t_area'] !== null ? autolinker.link(String(feature.properties['t_area']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_cuenca_1_0() {
+            return {
+                pane: 'pane_cuenca_1',
+                opacity: 1,
+                color: 'rgba(59,130,196,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(59,130,196,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_cuenca_1');
+        map.getPane('pane_cuenca_1').style.zIndex = 401;
+        map.getPane('pane_cuenca_1').style['mix-blend-mode'] = 'normal';
+        var layer_cuenca_1 = new L.geoJson(json_cuenca_1, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_cuenca_1',
+            layerName: 'layer_cuenca_1',
+            pane: 'pane_cuenca_1',
+            onEachFeature: pop_cuenca_1,
+            style: style_cuenca_1_0,
+        });
+        bounds_group.addLayer(layer_cuenca_1);
+        function pop_altura_2(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Altura</th>\
+                        <td class="visible-with-data" id="rango">' + (feature.properties['rango'] !== null ? autolinker.link(String(feature.properties['rango']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_ha">' + (feature.properties['t_ha'] !== null ? autolinker.link(String(feature.properties['t_ha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_altura_2_0() {
+            return {
+                pane: 'pane_altura_2',
+                opacity: 1,
+                color: 'rgba(127,184,214,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(127,184,214,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_altura_2');
+        map.getPane('pane_altura_2').style.zIndex = 402;
+        map.getPane('pane_altura_2').style['mix-blend-mode'] = 'normal';
+        var layer_altura_2 = new L.geoJson(json_altura_2, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_altura_2',
+            layerName: 'layer_altura_2',
+            pane: 'pane_altura_2',
+            onEachFeature: pop_altura_2,
+            style: style_altura_2_0,
+        });
+        bounds_group.addLayer(layer_altura_2);
+        function pop_riesgo_3(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Susceptibilidad</th>\
+                        <td class="visible-with-data" id="clase">' + (feature.properties['clase'] !== null ? autolinker.link(String(feature.properties['clase']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_ha">' + (feature.properties['t_ha'] !== null ? autolinker.link(String(feature.properties['t_ha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_riesgo_3_0() {
+            return {
+                pane: 'pane_riesgo_3',
+                opacity: 1,
+                color: 'rgba(215,25,28,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(215,25,28,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_riesgo_3');
+        map.getPane('pane_riesgo_3').style.zIndex = 403;
+        map.getPane('pane_riesgo_3').style['mix-blend-mode'] = 'normal';
+        var layer_riesgo_3 = new L.geoJson(json_riesgo_3, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_riesgo_3',
+            layerName: 'layer_riesgo_3',
+            pane: 'pane_riesgo_3',
+            onEachFeature: pop_riesgo_3,
+            style: style_riesgo_3_0,
+        });
+        bounds_group.addLayer(layer_riesgo_3);
+        function pop_parcelas_4(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Código</th>\
+                        <td class="visible-with-data" id="cod_predio">' + (feature.properties['cod_predio'] !== null ? autolinker.link(String(feature.properties['cod_predio']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Uso</th>\
+                        <td class="visible-with-data" id="uso_suelo">' + (feature.properties['uso_suelo'] !== null ? autolinker.link(String(feature.properties['uso_suelo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Nombre</th>\
+                        <td class="visible-with-data" id="nombre">' + (feature.properties['nombre'] !== null ? autolinker.link(String(feature.properties['nombre']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_area">' + (feature.properties['t_area'] !== null ? autolinker.link(String(feature.properties['t_area']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Habitantes</th>\
+                        <td class="visible-with-data" id="t_hab">' + (feature.properties['t_hab'] !== null ? autolinker.link(String(feature.properties['t_hab']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Susceptibilidad</th>\
+                        <td class="visible-with-data" id="riesgo">' + (feature.properties['riesgo'] !== null ? autolinker.link(String(feature.properties['riesgo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Distancia al canal</th>\
+                        <td class="visible-with-data" id="t_canal">' + (feature.properties['t_canal'] !== null ? autolinker.link(String(feature.properties['t_canal']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Valor base</th>\
+                        <td class="visible-with-data" id="t_valor">' + (feature.properties['t_valor'] !== null ? autolinker.link(String(feature.properties['t_valor']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_parcelas_4_0() {
+            return {
+                pane: 'pane_parcelas_4',
+                opacity: 1,
+                color: 'rgba(242,142,43,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(242,142,43,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_parcelas_4');
+        map.getPane('pane_parcelas_4').style.zIndex = 404;
+        map.getPane('pane_parcelas_4').style['mix-blend-mode'] = 'normal';
+        var layer_parcelas_4 = new L.geoJson(json_parcelas_4, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_parcelas_4',
+            layerName: 'layer_parcelas_4',
+            pane: 'pane_parcelas_4',
+            onEachFeature: pop_parcelas_4,
+            style: style_parcelas_4_0,
+        });
+        bounds_group.addLayer(layer_parcelas_4);
+        function pop_manzanas_5(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Manzana</th>\
+                        <td class="visible-with-data" id="manzana">' + (feature.properties['manzana'] !== null ? autolinker.link(String(feature.properties['manzana']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Habitantes</th>\
+                        <td class="visible-with-data" id="t_hab">' + (feature.properties['t_hab'] !== null ? autolinker.link(String(feature.properties['t_hab']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">A la escuela</th>\
+                        <td class="visible-with-data" id="t_esc">' + (feature.properties['t_esc'] !== null ? autolinker.link(String(feature.properties['t_esc']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Al centro de salud</th>\
+                        <td class="visible-with-data" id="t_sal">' + (feature.properties['t_sal'] !== null ? autolinker.link(String(feature.properties['t_sal']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_manzanas_5_0() {
+            return {
+                pane: 'pane_manzanas_5',
+                opacity: 1,
+                color: 'rgba(51,65,85,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(51,65,85,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_manzanas_5');
+        map.getPane('pane_manzanas_5').style.zIndex = 405;
+        map.getPane('pane_manzanas_5').style['mix-blend-mode'] = 'normal';
+        var layer_manzanas_5 = new L.geoJson(json_manzanas_5, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_manzanas_5',
+            layerName: 'layer_manzanas_5',
+            pane: 'pane_manzanas_5',
+            onEachFeature: pop_manzanas_5,
+            style: style_manzanas_5_0,
+        });
+        bounds_group.addLayer(layer_manzanas_5);
+        function pop_empoza_6(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Detalle</th>\
+                        <td class="visible-with-data" id="tipo">' + (feature.properties['tipo'] !== null ? autolinker.link(String(feature.properties['tipo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_ha">' + (feature.properties['t_ha'] !== null ? autolinker.link(String(feature.properties['t_ha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_empoza_6_0() {
+            return {
+                pane: 'pane_empoza_6',
+                opacity: 1,
+                color: 'rgba(11,60,93,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(11,60,93,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_empoza_6');
+        map.getPane('pane_empoza_6').style.zIndex = 406;
+        map.getPane('pane_empoza_6').style['mix-blend-mode'] = 'normal';
+        var layer_empoza_6 = new L.geoJson(json_empoza_6, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_empoza_6',
+            layerName: 'layer_empoza_6',
+            pane: 'pane_empoza_6',
+            onEachFeature: pop_empoza_6,
+            style: style_empoza_6_0,
+        });
+        bounds_group.addLayer(layer_empoza_6);
+        function pop_margen_7(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Ancho</th>\
+                        <td class="visible-with-data" id="t_ancho">' + (feature.properties['t_ancho'] !== null ? autolinker.link(String(feature.properties['t_ancho']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_ha">' + (feature.properties['t_ha'] !== null ? autolinker.link(String(feature.properties['t_ha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Edificios que la tocan</th>\
+                        <td class="visible-with-data" id="n_edificios">' + (feature.properties['n_edificios'] !== null ? autolinker.link(String(feature.properties['n_edificios']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_margen_7_0() {
+            return {
+                pane: 'pane_margen_7',
+                opacity: 1,
+                color: 'rgba(0,167,181,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(0,167,181,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_margen_7');
+        map.getPane('pane_margen_7').style.zIndex = 407;
+        map.getPane('pane_margen_7').style['mix-blend-mode'] = 'normal';
+        var layer_margen_7 = new L.geoJson(json_margen_7, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_margen_7',
+            layerName: 'layer_margen_7',
+            pane: 'pane_margen_7',
+            onEachFeature: pop_margen_7,
+            style: style_margen_7_0,
+        });
+        bounds_group.addLayer(layer_margen_7);
+        function pop_edificios_8(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Huella</th>\
+                        <td class="visible-with-data" id="t_area">' + (feature.properties['t_area'] !== null ? autolinker.link(String(feature.properties['t_area']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Fuente</th>\
+                        <td class="visible-with-data" id="fuente">' + (feature.properties['fuente'] !== null ? autolinker.link(String(feature.properties['fuente']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_edificios_8_0() {
+            return {
+                pane: 'pane_edificios_8',
+                opacity: 1,
+                color: 'rgba(71,85,105,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(71,85,105,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_edificios_8');
+        map.getPane('pane_edificios_8').style.zIndex = 408;
+        map.getPane('pane_edificios_8').style['mix-blend-mode'] = 'normal';
+        var layer_edificios_8 = new L.geoJson(json_edificios_8, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_edificios_8',
+            layerName: 'layer_edificios_8',
+            pane: 'pane_edificios_8',
+            onEachFeature: pop_edificios_8,
+            style: style_edificios_8_0,
+        });
+        bounds_group.addLayer(layer_edificios_8);
+        function pop_verdes_9(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Nombre</th>\
+                        <td class="visible-with-data" id="nombre">' + (feature.properties['nombre'] !== null ? autolinker.link(String(feature.properties['nombre']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Tipo</th>\
+                        <td class="visible-with-data" id="tipo">' + (feature.properties['tipo'] !== null ? autolinker.link(String(feature.properties['tipo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Acceso</th>\
+                        <td class="visible-with-data" id="acceso">' + (feature.properties['acceso'] !== null ? autolinker.link(String(feature.properties['acceso']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_area">' + (feature.properties['t_area'] !== null ? autolinker.link(String(feature.properties['t_area']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_verdes_9_0() {
+            return {
+                pane: 'pane_verdes_9',
+                opacity: 1,
+                color: 'rgba(27,138,58,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(27,138,58,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_verdes_9');
+        map.getPane('pane_verdes_9').style.zIndex = 409;
+        map.getPane('pane_verdes_9').style['mix-blend-mode'] = 'normal';
+        var layer_verdes_9 = new L.geoJson(json_verdes_9, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_verdes_9',
+            layerName: 'layer_verdes_9',
+            pane: 'pane_verdes_9',
+            onEachFeature: pop_verdes_9,
+            style: style_verdes_9_0,
+        });
+        bounds_group.addLayer(layer_verdes_9);
+        function pop_curvas_10(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Altura</th>\
+                        <td class="visible-with-data" id="t_cota">' + (feature.properties['t_cota'] !== null ? autolinker.link(String(feature.properties['t_cota']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_curvas_10_0() {
+            return {
+                pane: 'pane_curvas_10',
+                opacity: 1,
+                color: 'rgba(154,107,63,1.0)',
+                dashArray: '',
+                lineCap: 'round',
+                lineJoin: 'round',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_curvas_10');
+        map.getPane('pane_curvas_10').style.zIndex = 410;
+        map.getPane('pane_curvas_10').style['mix-blend-mode'] = 'normal';
+        var layer_curvas_10 = new L.geoJson(json_curvas_10, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_curvas_10',
+            layerName: 'layer_curvas_10',
+            pane: 'pane_curvas_10',
+            onEachFeature: pop_curvas_10,
+            style: style_curvas_10_0,
+        });
+        bounds_group.addLayer(layer_curvas_10);
+        function pop_vias_11(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Nombre</th>\
+                        <td class="visible-with-data" id="t_nom">' + (feature.properties['t_nom'] !== null ? autolinker.link(String(feature.properties['t_nom']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Tipo</th>\
+                        <td class="visible-with-data" id="tipo_via">' + (feature.properties['tipo_via'] !== null ? autolinker.link(String(feature.properties['tipo_via']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Ancho</th>\
+                        <td class="visible-with-data" id="t_ancho">' + (feature.properties['t_ancho'] !== null ? autolinker.link(String(feature.properties['t_ancho']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Longitud</th>\
+                        <td class="visible-with-data" id="t_largo">' + (feature.properties['t_largo'] !== null ? autolinker.link(String(feature.properties['t_largo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_vias_11_0() {
+            return {
+                pane: 'pane_vias_11',
+                opacity: 1,
+                color: 'rgba(100,116,139,1.0)',
+                dashArray: '',
+                lineCap: 'round',
+                lineJoin: 'round',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_vias_11');
+        map.getPane('pane_vias_11').style.zIndex = 411;
+        map.getPane('pane_vias_11').style['mix-blend-mode'] = 'normal';
+        var layer_vias_11 = new L.geoJson(json_vias_11, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_vias_11',
+            layerName: 'layer_vias_11',
+            pane: 'pane_vias_11',
+            onEachFeature: pop_vias_11,
+            style: style_vias_11_0,
+        });
+        bounds_group.addLayer(layer_vias_11);
+        function pop_canal_12(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Nombre</th>\
+                        <td class="visible-with-data" id="nombre">' + (feature.properties['nombre'] !== null ? autolinker.link(String(feature.properties['nombre']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Tramo</th>\
+                        <td class="visible-with-data" id="tramo">' + (feature.properties['tramo'] !== null ? autolinker.link(String(feature.properties['tramo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Longitud</th>\
+                        <td class="visible-with-data" id="t_largo">' + (feature.properties['t_largo'] !== null ? autolinker.link(String(feature.properties['t_largo']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_canal_12_0() {
+            return {
+                pane: 'pane_canal_12',
+                opacity: 1,
+                color: 'rgba(30,136,200,1.0)',
+                dashArray: '',
+                lineCap: 'round',
+                lineJoin: 'round',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_canal_12');
+        map.getPane('pane_canal_12').style.zIndex = 412;
+        map.getPane('pane_canal_12').style['mix-blend-mode'] = 'normal';
+        var layer_canal_12 = new L.geoJson(json_canal_12, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_canal_12',
+            layerName: 'layer_canal_12',
+            pane: 'pane_canal_12',
+            onEachFeature: pop_canal_12,
+            style: style_canal_12_0,
+        });
+        bounds_group.addLayer(layer_canal_12);
+        function pop_radios_13(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Servicio</th>\
+                        <td class="visible-with-data" id="servicio">' + (feature.properties['servicio'] !== null ? autolinker.link(String(feature.properties['servicio']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Radio</th>\
+                        <td class="visible-with-data" id="t_radio">' + (feature.properties['t_radio'] !== null ? autolinker.link(String(feature.properties['t_radio']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_radios_13_0() {
+            return {
+                pane: 'pane_radios_13',
+                opacity: 1,
+                color: 'rgba(17,17,17,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(17,17,17,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_radios_13');
+        map.getPane('pane_radios_13').style.zIndex = 413;
+        map.getPane('pane_radios_13').style['mix-blend-mode'] = 'normal';
+        var layer_radios_13 = new L.geoJson(json_radios_13, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_radios_13',
+            layerName: 'layer_radios_13',
+            pane: 'pane_radios_13',
+            onEachFeature: pop_radios_13,
+            style: style_radios_13_0,
+        });
+        bounds_group.addLayer(layer_radios_13);
+        function pop_reportes_14(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Fecha</th>\
+                        <td class="visible-with-data" id="t_fecha">' + (feature.properties['t_fecha'] !== null ? autolinker.link(String(feature.properties['t_fecha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Lugar</th>\
+                        <td class="visible-with-data" id="lugar">' + (feature.properties['lugar'] !== null ? autolinker.link(String(feature.properties['lugar']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Qué pasó</th>\
+                        <td class="visible-with-data" id="hecho">' + (feature.properties['hecho'] !== null ? autolinker.link(String(feature.properties['hecho']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Precisión</th>\
+                        <td class="visible-with-data" id="precision">' + (feature.properties['precision'] !== null ? autolinker.link(String(feature.properties['precision']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Fuente</th>\
+                        <td class="visible-with-data" id="fuente">' + (feature.properties['fuente'] !== null ? autolinker.link(String(feature.properties['fuente']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_reportes_14_0() {
+            return {
+                pane: 'pane_reportes_14',
+                opacity: 1,
+                color: 'rgba(123,44,191,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(123,44,191,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_reportes_14');
+        map.getPane('pane_reportes_14').style.zIndex = 414;
+        map.getPane('pane_reportes_14').style['mix-blend-mode'] = 'normal';
+        var layer_reportes_14 = new L.geoJson(json_reportes_14, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_reportes_14',
+            layerName: 'layer_reportes_14',
+            pane: 'pane_reportes_14',
+            onEachFeature: pop_reportes_14,
+            style: style_reportes_14_0,
+        });
+        bounds_group.addLayer(layer_reportes_14);
+        function pop_cobertura_15(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Cobertura</th>\
+                        <td class="visible-with-data" id="clase">' + (feature.properties['clase'] !== null ? autolinker.link(String(feature.properties['clase']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_ha">' + (feature.properties['t_ha'] !== null ? autolinker.link(String(feature.properties['t_ha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_cobertura_15_0() {
+            return {
+                pane: 'pane_cobertura_15',
+                opacity: 1,
+                color: 'rgba(31,122,58,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(31,122,58,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_cobertura_15');
+        map.getPane('pane_cobertura_15').style.zIndex = 415;
+        map.getPane('pane_cobertura_15').style['mix-blend-mode'] = 'normal';
+        var layer_cobertura_15 = new L.geoJson(json_cobertura_15, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_cobertura_15',
+            layerName: 'layer_cobertura_15',
+            pane: 'pane_cobertura_15',
+            onEachFeature: pop_cobertura_15,
+            style: style_cobertura_15_0,
+        });
+        bounds_group.addLayer(layer_cobertura_15);
+        function pop_cambio_16(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Cambio</th>\
+                        <td class="visible-with-data" id="cambio">' + (feature.properties['cambio'] !== null ? autolinker.link(String(feature.properties['cambio']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Superficie</th>\
+                        <td class="visible-with-data" id="t_ha">' + (feature.properties['t_ha'] !== null ? autolinker.link(String(feature.properties['t_ha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_cambio_16_0() {
+            return {
+                pane: 'pane_cambio_16',
+                opacity: 1,
+                color: 'rgba(193,18,31,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(193,18,31,0.6)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_cambio_16');
+        map.getPane('pane_cambio_16').style.zIndex = 416;
+        map.getPane('pane_cambio_16').style['mix-blend-mode'] = 'normal';
+        var layer_cambio_16 = new L.geoJson(json_cambio_16, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_cambio_16',
+            layerName: 'layer_cambio_16',
+            pane: 'pane_cambio_16',
+            onEachFeature: pop_cambio_16,
+            style: style_cambio_16_0,
+        });
+        bounds_group.addLayer(layer_cambio_16);
+        function pop_limite_17(feature, layer) {
+            var popupContent = '<table>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_limite_17_0() {
+            return {
+                pane: 'pane_limite_17',
+                opacity: 1,
+                color: 'rgba(11,27,51,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(11,27,51,0.6)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_limite_17');
+        map.getPane('pane_limite_17').style.zIndex = 417;
+        map.getPane('pane_limite_17').style['mix-blend-mode'] = 'normal';
+        var layer_limite_17 = new L.geoJson(json_limite_17, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_limite_17',
+            layerName: 'layer_limite_17',
+            pane: 'pane_limite_17',
+            onEachFeature: pop_limite_17,
+            style: style_limite_17_0,
+        });
+        bounds_group.addLayer(layer_limite_17);
+        function pop_equip_18(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Nombre</th>\
+                        <td class="visible-with-data" id="nombre">' + (feature.properties['nombre'] !== null ? autolinker.link(String(feature.properties['nombre']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Tipo</th>\
+                        <td class="visible-with-data" id="clase">' + (feature.properties['clase'] !== null ? autolinker.link(String(feature.properties['clase']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Matrícula</th>\
+                        <td class="visible-with-data" id="t_cap">' + (feature.properties['t_cap'] !== null ? autolinker.link(String(feature.properties['t_cap']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_equip_18_0() {
+            return {
+                pane: 'pane_equip_18',
+                radius: 7.2,
+                opacity: 1,
+                color: 'rgba(255,255,255,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 2.0,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(11,77,162,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_equip_18');
+        map.getPane('pane_equip_18').style.zIndex = 418;
+        map.getPane('pane_equip_18').style['mix-blend-mode'] = 'normal';
+        var layer_equip_18 = new L.geoJson(json_equip_18, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_equip_18',
+            layerName: 'layer_equip_18',
+            pane: 'pane_equip_18',
+            onEachFeature: pop_equip_18,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_equip_18_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_equip_18);
+        setBounds();
+        </script>        
+    <script src="vista/datos.js?v=46eb2f3a"></script>
+<script src="vista/app.js?v=1c0e64da"></script>
+</body>
+</html>
