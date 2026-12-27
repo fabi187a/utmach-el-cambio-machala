@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
-        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <link rel="stylesheet" href="css/leaflet.css">
@@ -19,34 +19,28 @@
         <title>Sector UTMACH y El Cambio · Geovisualizador urbano de Machala</title>
     <meta name="description" content="Mapa interactivo del sector UTMACH y El Cambio, Machala: uso del suelo, inundación, población, escuelas, salud, áreas verdes y valor del suelo.">
 <meta name="author" content="Fred Manuel Celi Pérez">
-<meta name="theme-color" content="#0A2A66">
-<link rel="icon" href="vista/utmach.png"><link rel="stylesheet" href="vista/letra.css?v=fbae2002"><link rel="stylesheet" href="vista/estilo.css?v=b977faef">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="vista/utmach.webp"><link rel="stylesheet" href="vista/letra.css?v=19005250"><link rel="stylesheet" href="vista/estilo.css?v=01652190">
 </head>
-    <body>
+    <body class="espera">
         <div id="map"></div><div id="lienzo" hidden></div>
         <div id="ui">
             <header id="barra" class="vidrio">
-                <div class="marca"><img src="vista/utmach.png" alt="Universidad Técnica de Machala"><img src="vista/fic.png" alt="Facultad de Ingeniería Civil"><div><b>UTMACH y El Cambio</b><span>Geovisualizador urbano de Machala</span></div></div>
+                <button id="bMapa" class="marca" aria-expanded="false" aria-controls="cajetin" aria-label="Autor, fuentes y límites del mapa" title="Autor, fuentes y límites del mapa"><img src="vista/utmach.webp" alt="Universidad Técnica de Machala"><img src="vista/fic.webp" alt="Facultad de Ingeniería Civil"><div><b>UTMACH y El Cambio</b><span>Geovisualizador urbano de Machala</span></div></button>
                 <div id="total" aria-label="El sector en cifras"></div>
-                <div class="acciones"><div id="fondos" class="seg" role="group" aria-label="Fondo del mapa"></div><button id="bBusca" class="red" aria-label="Buscar"></button><button id="bAcerca" class="red" aria-label="Acerca de"></button></div>
+                <div class="acciones"><div id="fondos" class="seg" role="group" aria-label="Fondo del mapa"></div><button id="bBusca" class="red" aria-label="Buscar"></button></div>
             </header>
             <div id="busca" class="vidrio" hidden><input id="qBusca" type="search" placeholder="Busca un predio, una calle o un lugar" aria-label="Buscar en el mapa" autocomplete="off"><div id="hallados"></div></div>
-            <aside id="datos" class="vidrio panel" aria-label="Información"></aside>
+            <aside id="datos" class="vidrio panel" aria-label="Datos del tema"></aside>
             <aside id="capas" class="vidrio panel" aria-label="Capas"></aside>
             <div id="pie"><section id="ficha" class="vidrio" aria-live="polite" hidden></section><div id="dock"></div></div><div id="credito"></div>
             <button id="abreDatos" class="vidrio abre"></button><button id="abreCapas" class="vidrio abre"></button>
             <nav id="movil" class="vidrio" aria-label="Paneles"></nav>
         </div>
         <div id="pista" class="vidrio" hidden></div>
-        <dialog id="acerca" class="vidrio"></dialog>
-        <script src="js/qgis2web_expressions.js"></script>
+        <section id="cajetin" role="dialog" aria-label="Datos del mapa" hidden></section>
         <script src="js/leaflet.js"></script>
-        <script src="js/leaflet.rotatedMarker.js"></script>
-        <script src="js/leaflet.pattern.js"></script>
         <script src="js/Autolinker.min.js"></script>
-        <script src="js/rbush.min.js"></script>
-        <script src="js/labelgun.min.js"></script>
-        <script src="js/labels.js"></script>
         <script src="data/cuenca_1.js"></script>
         <script src="data/altura_2.js"></script>
         <script src="data/riesgo_3.js"></script>
@@ -286,6 +280,7 @@
         });
         bounds_group.addLayer(layer_riesgo_3);
         function pop_parcelas_4(feature, layer) {
+            return;
             var popupContent = '<table>\
                     <tr>\
                         <th scope="row">Código</th>\
@@ -506,6 +501,7 @@
         });
         bounds_group.addLayer(layer_margen_7);
         function pop_edificios_8(feature, layer) {
+            return;
             var popupContent = '<table>\
                     <tr>\
                         <th scope="row">Huella</th>\
@@ -1039,6 +1035,6 @@
         setBounds();
         </script>        
     <script src="vista/datos.js?v=46eb2f3a"></script>
-<script src="vista/app.js?v=1c0e64da"></script>
+<script src="vista/app.js?v=6413b475"></script>
 </body>
 </html>
